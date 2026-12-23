@@ -516,13 +516,63 @@
     } catch (e) { /* href raro: se usa tal cual */ }
     return href;
   }
+  /* WhatsApp Web corta el vínculo con la pestaña que lo abrió (seguridad del
+   * navegador), así que no hay forma de reusar su pestaña. En la compu se usa
+   * la APP de WhatsApp de escritorio (whatsapp://): abre el chat en la app,
+   * sin pestañas. Si la app no está instalada, cae a WhatsApp Web como antes. */
+  function protocoloApp(url) {
+    try {
+      const u = new URL(url);
+      const phone = u.searchParams.get('phone') || u.pathname.replace(/\D/g, '');
+      const text = u.searchParams.get('text');
+      const q = [];
+      if (phone) q.push('phone=' + encodeURIComponent(phone));
+      if (text != null) q.push('text=' + encodeURIComponent(text));
+      return 'whatsapp://send?' + q.join('&');
+    } catch (e) { return null; }
+  }
+  function leerPref() { try { return sessionStorage.getItem('waModo') || localStorage.getItem('waModo') || ''; } catch (e) { return ''; } }
+  function guardarPref(v, sesion) { try { (sesion ? sessionStorage : localStorage).setItem('waModo', v); } catch (e) { /* nada */ } }
+  function abrirWeb(url) {
+    try { if (ventanaWA && !ventanaWA.closed) { ventanaWA.location.href = url; ventanaWA.focus(); return; } } catch (e) { /* nueva */ }
+    ventanaWA = window.open(url, 'whatsapp_taller');
+  }
   function abrirWhatsApp(href) {
     const url = urlWhatsApp(href);
     if (ES_MOVIL) { window.open(url, '_blank'); return; }
-    try {
-      if (ventanaWA && !ventanaWA.closed) { ventanaWA.location.href = url; ventanaWA.focus(); return; }
-    } catch (e) { /* se abre una nueva */ }
-    ventanaWA = window.open(url, 'whatsapp_taller');
+    const app = protocoloApp(url);
+    if (!app || leerPref() === 'web') { abrirWeb(url); return; }
+    // Probar la app: si la página pierde el foco, la app (o el aviso "¿Abrir WhatsApp?") se abrió.
+    let seFue = false;
+    const alIrse = () => { seFue = true; };
+    window.addEventListener('blur', alIrse, { once: true });
+    document.addEventListener('visibilitychange', alIrse, { once: true });
+    const a = document.createElement('a'); a.href = app; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => {
+      window.removeEventListener('blur', alIrse);
+      document.removeEventListener('visibilitychange', alIrse);
+      if (seFue) { guardarPref('app'); return; }
+      // No se notó que se abriera la app: se ofrece WhatsApp Web (sin abrir nada solo, para no duplicar)
+      barraWeb(url);
+    }, 1500);
+  }
+  function barraWeb(url) {
+    let bar = document.getElementById('wa-fallback');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'wa-fallback';
+      bar.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;background:#1F2C33;color:#fff;padding:12px 14px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;font:600 14px DM Sans,system-ui,sans-serif;max-width:94vw';
+      document.body.appendChild(bar);
+    }
+    bar.innerHTML = '<span>¿No se abrió WhatsApp?</span>';
+    const b1 = document.createElement('button'); b1.textContent = 'Abrir WhatsApp Web';
+    b1.style.cssText = 'background:#25D366;color:#fff;border:none;border-radius:10px;padding:9px 12px;font:inherit;cursor:pointer';
+    b1.onclick = () => { guardarPref('web'); bar.remove(); abrirWeb(url); };
+    const b2 = document.createElement('button'); b2.textContent = 'Sí, se abrió';
+    b2.style.cssText = 'background:none;color:#cfd8dc;border:1px solid #546e7a;border-radius:10px;padding:8px 10px;font:inherit;cursor:pointer';
+    b2.onclick = () => { guardarPref('app'); bar.remove(); };
+    bar.appendChild(b1); bar.appendChild(b2);
+    clearTimeout(barraWeb._t); barraWeb._t = setTimeout(() => { if (bar.isConnected) bar.remove(); }, 12000);
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
