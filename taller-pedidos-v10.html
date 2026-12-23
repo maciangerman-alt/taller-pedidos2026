@@ -1783,7 +1783,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-functions-compat.js"></script>
-<script src="maestros.js?v=20261123d"></script>
+<script src="maestros.js?v=20261222a"></script>
 <script>
 firebase.initializeApp({
   apiKey: "AIzaSyB2cAptrwiAZiSDI5KPcvEWfpApqmek3Uc",
@@ -2882,7 +2882,8 @@ window.waMaestra = function(tel, nombre){
   const msg = `Hola ${n}! Soy Germán del Taller Artesanal. Te escribo para agradecerte: sos una de nuestras maestras que más nos eligió este año. Tenemos un regalito preparado para vos, avisame cuando puedas pasar a buscarlo o si querés que te lo llevemos con el próximo pedido. Gracias de verdad!`;
   const t = (typeof formatTelWA === 'function') ? formatTelWA(tel) : String(tel||'').replace(/\D/g,'');
   if(!t){ toast('Esa maestra no tiene teléfono cargado'); return; }
-  window.open(`https://api.whatsapp.com/send?phone=${t}&text=${encodeURIComponent(msg)}`,'_blank');
+  const urlWa=`https://api.whatsapp.com/send?phone=${t}&text=${encodeURIComponent(msg)}`;
+  if(window.Maestros&&Maestros.abrirWhatsApp) Maestros.abrirWhatsApp(urlWa); else window.open(urlWa,'_blank');
 }
 
 // Excel con el ranking completo de maestras, para repartir premios

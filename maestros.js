@@ -493,12 +493,53 @@
     return null;
   }
 
+  /* WhatsApp en una sola pestaña. Antes cada "Enviar por WhatsApp" abría una
+   * pestaña nueva: el nombre de la pestaña ("wa") se pierde cuando WhatsApp
+   * redirige a su página. Ahora se guarda la pestaña que se abrió y se reusa.
+   * En la compu se va directo a web.whatsapp.com (sin la página intermedia);
+   * en el celular sigue abriendo la app. */
+  const ES_MOVIL = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const RE_WA = /^https:\/\/(api\.whatsapp\.com|wa\.me|web\.whatsapp\.com)\//i;
+  let ventanaWA = null;
+  function urlWhatsApp(href) {
+    if (ES_MOVIL) return href;
+    try {
+      const u = new URL(href);
+      if (/^(api\.whatsapp\.com|wa\.me)$/i.test(u.hostname)) {
+        const phone = u.searchParams.get('phone') || u.pathname.replace(/\D/g, '');
+        const text = u.searchParams.get('text');
+        const q = [];
+        if (phone) q.push('phone=' + encodeURIComponent(phone));
+        if (text != null) q.push('text=' + encodeURIComponent(text));
+        return 'https://web.whatsapp.com/send?' + q.join('&');
+      }
+    } catch (e) { /* href raro: se usa tal cual */ }
+    return href;
+  }
+  function abrirWhatsApp(href) {
+    const url = urlWhatsApp(href);
+    if (ES_MOVIL) { window.open(url, '_blank'); return; }
+    try {
+      if (ventanaWA && !ventanaWA.closed) { ventanaWA.location.href = url; ventanaWA.focus(); return; }
+    } catch (e) { /* se abre una nueva */ }
+    ventanaWA = window.open(url, 'whatsapp_taller');
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a || !RE_WA.test(a.href)) return;
+      e.preventDefault();
+      abrirWhatsApp(a.href);
+    });
+  }
+
   global.Maestros = {
     COND_IVA, COND_IVA_CORTO, POR_BLOQUE,
     sinAcentos, esc, soloDigitos, cuitValido, formatoCuit, condIvaDesdeTexto, numeroAR, nuevoId,
     normalizarCliente, normalizarProducto, partirPorTamano, MAX_BYTES_BLOQUE,
     cargar, guardarTodo, guardarUno, borrarUno, aprenderCliente, buscar, cargarEscuelas, porCodigo, escucharPistola,
-    llamarFacturador, despertarFacturador, urlFacturador, clientePorEscuela, telWA,
+    llamarFacturador, despertarFacturador, urlFacturador, clientePorEscuela, telWA, abrirWhatsApp,
     _cache: cache,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
