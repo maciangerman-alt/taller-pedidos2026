@@ -3013,6 +3013,15 @@ window.autocompletar=function(id){
   document.getElementById('f-tel').value=p.tel||'';
   // Siempre se reemplazan los datos fiscales (vacíos si ese pedido no tenía CUIT): nunca quedan los del cliente anterior
   ponerFacturacion(p.cuit||'', p.cuit?(p.razon||''):'', p.cuit?p.condicionIVAReceptor:null);
+  // El domicilio también (antes quedaba vacío y la factura salía sin dirección):
+  // el de ese pedido; si no tenía, el de la ficha del cliente o el de otro pedido de la misma escuela
+  let dom=String(p.domicilioReceptor||'').trim();
+  if(!dom && p.escuela && typeof Maestros!=='undefined'){
+    const cu=String(p.cuit||'').replace(/\D/g,''), q=Maestros.sinAcentos(p.escuela);
+    const c=_clientesBase.find(x=>Maestros.sinAcentos(x.fantasia||x.nombre||'')===q && (!cu || String(x.cuit||'').replace(/\D/g,'')===cu));
+    dom = c ? domicilioDeCliente(c) : domicilioDeCliente({fantasia:p.escuela, cuit:cu});
+  }
+  setDom(dom||'');
   document.getElementById('autocomplete-list').style.display='none';
   toast('✅ Cliente autocompletado');
 }
