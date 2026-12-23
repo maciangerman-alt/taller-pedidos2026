@@ -1673,6 +1673,10 @@
                 </select>
               </div>
             </div>
+            <div class="form-group" style="margin-bottom:6px">
+              <label class="form-label">Fecha de la factura <span style="font-weight:400;font-size:12px;color:var(--texto-secundario)">(hoy, o hasta 5 días antes)</span></label>
+              <input type="date" class="form-input" id="f-factura-fecha">
+            </div>
             <button type="button" class="btn btn-secondary" id="btn-facturar-arca" onclick="facturarConArca()" style="width:100%;margin-top:6px">⚡ Facturar con ARCA</button>
           </div>
           <div id="factura-arca-emitida" style="display:none">
@@ -3018,6 +3022,7 @@ window.abrirEditar=function(id){
   document.getElementById('f-razon').value=p.razon||'';
   document.getElementById('f-cond-iva').value=p.condicionIVAReceptor?String(p.condicionIVAReceptor):'';
   document.getElementById('f-factura-letra').value='';
+  prepararFechaFactura();
   mostrarMsgArca('');
   facturaOn=!!p.factura;
   facturaEmitidaOn=!!p.facturaEmitida;
@@ -3048,6 +3053,7 @@ function limpiarBuscadoresForm(){
   const b=document.getElementById('f-prod-buscar'); if(b) b.value='';
   const c=document.getElementById('f-prod-cant'); if(c) c.value='1';
   const l=document.getElementById('f-factura-letra'); if(l) l.value='';
+  prepararFechaFactura();
   ['prod-list','escuela-list','autocomplete-list'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
   _autoFact=null;
 }
@@ -3195,6 +3201,20 @@ async function guardarCamposFacturacion(){
 
 const COND_IVA_TXT={1:'Responsable Inscripto',4:'Exento',5:'Consumidor Final',6:'Monotributo',7:'No Categorizado',13:'Monotributista Social',15:'No Alcanzado',16:'Monotributo Promovido'};
 
+// Fecha de la factura: hoy por defecto; ARCA acepta hasta 5 días antes (venta de productos)
+function isoAR(d){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}).format(d); }
+function prepararFechaFactura(){
+  const el=document.getElementById('f-factura-fecha'); if(!el) return;
+  const hoy=isoAR(new Date());
+  el.max=hoy; el.min=isoAR(new Date(Date.now()-5*86400000)); el.value=hoy;
+}
+function fechaFacturaElegida(){
+  const el=document.getElementById('f-factura-fecha');
+  const v=el&&el.value; if(!v || v===isoAR(new Date())) return null;
+  return v;
+}
+function fechaLegible(iso){ const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; }
+
 window.facturarConArca = async function(){
   if(!editandoId && !(await guardarPedido({mantenerAbierto:true}))) return; // pedido nuevo: se guarda solo
   const p=pedidoEnEdicion()||{};
@@ -3217,6 +3237,7 @@ window.facturarConArca = async function(){
       // totalEsperado: la Function no emite si el total guardado no es el que se confirmó (no se manda al solo generar el PDF)
       const args = { pedidoId: editandoId, letraElegida };
       if(!soloPdf && totalConfirmado!=null) args.totalEsperado = totalConfirmado;
+      if(!soloPdf && fechaFacturaElegida()) args.fechaComprobante = fechaFacturaElegida();
       const resultado = await Maestros.llamarFacturador('facturarPedido', args, { timeout: TIMEOUT_FACTURAR });
       const r = resultado.data;
       facturaOn=true; facturaEmitidaOn=true;
@@ -3246,11 +3267,14 @@ window.facturarConArca = async function(){
   if(!cond){ toast('⚠️ Elegí la condición IVA del cliente'); document.getElementById('f-cond-iva').focus(); return; }
   const cliente=document.getElementById('f-razon').value.trim()||document.getElementById('f-nombre').value.trim()||'Consumidor Final';
   const letra=document.getElementById('f-factura-letra').value;
+  const fElegida=fechaFacturaElegida();
+  const fEl=document.getElementById('f-factura-fecha');
+  if(fEl && fEl.value && (fEl.value<fEl.min || fEl.value>fEl.max)){ toast('⚠️ La fecha tiene que ser de hoy o hasta 5 días antes'); fEl.focus(); return; }
   totalConfirmado=total;
   const sinProductos=!_items.some(it=>String(it.descripcion||'').trim()) && !document.getElementById('f-productos').value.trim();
   const sinDomicilio=cuit.replace(/\D/g,'').length===11 && !domReceptor();
   mostrarConfirm(
-    `¿Emitir factura${letra?' '+letra:''} por $${fmt(total)}?`,
+    `¿Emitir factura${letra?' '+letra:''} por $${fmt(total)}${fElegida?' con fecha '+fechaLegible(fElegida):''}?`,
     `${cliente} · ${COND_IVA_TXT[cond]||''}${cuit?' · CUIT '+cuit:''}. Se informa a ARCA y no se puede deshacer.${sinProductos?' ⚠️ No cargaste productos: el detalle va a decir "Juguetes didácticos de madera".':''}${sinDomicilio?' ⚠️ Falta el domicilio del cliente: elegí la escuela de la lista o escribilo en Facturación antes de emitir.':''}`,
     '🧾',
     ejecutar,

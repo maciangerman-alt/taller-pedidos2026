@@ -427,10 +427,17 @@ window.confirmarEmision = () => {
   $('ov-ok').style.display = ''; $('ov-ok').disabled = false; $('ov-ok').textContent = 'Emitir'; $('ov-cancel').textContent = 'Cancelar';
   // Se congela el total que se mostró: la Function no emite si en el servidor es otro (totalEsperado)
   const totales = {}; sel.forEach((p) => { totales[p.id] = Number(p.total) || 0; });
-  $('ov-ok').onclick = () => emitirTanda(sel.map((p) => p.id), totales);
+  const hoyIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+  const minIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(Date.now() - 5 * 86400000));
+  $('ov-sub').insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><b>Fecha de las facturas:</b> <input type="date" id="ov-fecha" value="${hoyIso}" min="${minIso}" max="${hoyIso}" style="font:inherit;padding:4px 6px;border:1px solid #ddd;border-radius:8px"> <span style="opacity:.75">(hoy, o hasta 5 días antes)</span></div>`);
+  $('ov-ok').onclick = () => {
+    const v = $('ov-fecha').value;
+    if (v && (v < minIso || v > hoyIso)) { toast('⚠️ La fecha tiene que ser de hoy o hasta 5 días antes'); return; }
+    emitirTanda(sel.map((p) => p.id), totales, v && v !== hoyIso ? v : null);
+  };
   $('ov').classList.add('show');
 };
-async function emitirTanda(ids, totales) {
+async function emitirTanda(ids, totales, fechaComprobante = null) {
   emitiendo = true; $('ov-ok').disabled = true; $('ov-cancel').disabled = true; actualizarBarra();
   const log = $('ov-log'); log.innerHTML = '';
   let ok = 0, mal = 0, pausa = false;
@@ -446,6 +453,7 @@ async function emitirTanda(ids, totales) {
     try {
       const args = { pedidoId: id };
       if (totales && totales[id] != null) args.totalEsperado = totales[id];
+      if (fechaComprobante) args.fechaComprobante = fechaComprobante;
       const r = (await facturarPedido(args)).data;
       fila.className = 'ok'; fila.textContent = `✅ ${cliente(p)} · Factura ${r.tipoComprobanteLetra} N° ${String(r.nroComprobante).padStart(8, '0')} · CAE ${r.cae}${r.recuperada ? ' (recuperada)' : ''} `;
       if (r.facturaPdfUrl) {
@@ -464,7 +472,7 @@ async function emitirTanda(ids, totales) {
   if (pausa) {
     // ARCA tardó: puede que la última SÍ se haya emitido. Al reintentar, el servidor primero lo verifica en ARCA (no duplica).
     $('ov-ok').style.display = ''; $('ov-ok').disabled = false; $('ov-ok').textContent = `🔄 Reintentar ${reintentar.length}`;
-    $('ov-ok').onclick = () => emitirTanda(reintentar, totales);
+    $('ov-ok').onclick = () => emitirTanda(reintentar, totales, fechaComprobante);
   }
   $('ov-sub').textContent = (pausa ? 'ARCA tardó en responder y se frenó la tanda para no amontonar errores. Esperá 2 o 3 minutos y tocá "Reintentar": antes de emitir, el sistema verifica en ARCA si la que se cortó ya salió (no se duplica). ' : '') + (mal ? 'Las que dieron error siguen en Pendientes: revisá el mensaje, corregí y volvé a intentar. Si el error fue por demora de ARCA, esperá unos minutos antes de reintentar. ' : '') + 'Mandalas con "📤 Enviar": se abre WhatsApp en una sola pestaña, mandás, volvés y tocás la próxima. Las que te queden quedan en Emitidas → "Sin enviar".';
   pintarPendientes();
