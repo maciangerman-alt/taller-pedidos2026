@@ -3226,7 +3226,8 @@ async function guardarCamposFacturacion(){
   conservarFiscalesDelServidor(datos, pedidoEnEdicion());
   protegerFactura(datos, pedidoEnEdicion(), null);
   await db.collection('pedidos').doc(editandoId).update(datos);
-  aprenderClienteDePedido(datos);
+  // la escuela no se guarda acá, pero hace falta para aprender el cliente correcto (con su domicilio)
+  aprenderClienteDePedido({...datos, escuela:document.getElementById('f-escuela').value.trim()});
   return datos;
 }
 
@@ -3520,6 +3521,25 @@ window.buscarEscuela=function(){
     cli.map(c=>`<div class="autocomplete-item" onclick="elegirCliente(${jsArg(c.id)})"><strong>${escH(c.fantasia||c.nombre)}</strong><span>${c.fantasia?escH(c.nombre)+' · ':''}${c.cuit?'CUIT '+escH(Maestros.formatoCuit(c.cuit)):'sin CUIT'}${c.iva?' · '+escH(Maestros.COND_IVA_CORTO[c.iva]||''):''}${c.loc?' · '+escH(c.loc):''}</span></div>`).join('');
   list.style.display='block';
 };
+// Domicilio del cliente para la factura. Si en la base quedó sin domicilio, se toma
+// el del último pedido de esa misma escuela (y CUIT) y se completa la base.
+function domicilioDeCliente(c){
+  const d=[c.dom,c.loc].filter(x=>x&&String(x).trim()).join(', ').slice(0,200);
+  if(d) return d;
+  const cu=String(c.cuit||'').replace(/\D/g,'');
+  const quien=Maestros.sinAcentos(c.fantasia||c.nombre||'');
+  if(!quien) return '';
+  const prev=(pedidos||[]).filter(p=>String(p.domicilioReceptor||'').trim()
+      && Maestros.sinAcentos(p.escuela||'')===quien
+      && (!cu || String(p.cuit||'').replace(/\D/g,'')===cu))
+    .sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')))[0];
+  if(!prev) return '';
+  const dom=String(prev.domicilioReceptor).trim().slice(0,200);
+  if(cu && c.nombre) Maestros.aprenderCliente({nombre:c.nombre, cuit:cu, iva:c.iva, fantasia:c.fantasia||'', dom})
+    .then(()=>Maestros.cargar('clientes')).then(l=>{ _clientesBase=l; }).catch(e=>console.warn('completar domicilio',e));
+  return dom;
+}
+
 window.elegirCliente=function(id){
   const c=_clientesBase.find(x=>x.id===id); if(!c) return;
   if(_fiscalTrabado){
@@ -3532,13 +3552,13 @@ window.elegirCliente=function(id){
       toast('⚠️ Esa escuela tiene otro CUIT y este pedido ya está facturado. No se cambió nada (para corregir: nota de crédito).',6000);
       return;
     }
-    setDom([c.dom,c.loc].filter(x=>x&&String(x).trim()).join(', ').slice(0,200));
+    setDom(domicilioDeCliente(c));
     document.getElementById('f-escuela').value=c.fantasia||c.nombre;
     document.getElementById('escuela-list').style.display='none';
     toast('✅ Domicilio actualizado. Tocá "Rearmar el PDF" para que salga en la factura.');
     return;
   }
-  setDom([c.dom,c.loc].filter(x=>x&&String(x).trim()).join(', ').slice(0,200)); // va a la factura (domicilio del receptor)
+  setDom(domicilioDeCliente(c)); // va a la factura (domicilio del receptor)
   document.getElementById('f-escuela').value=c.fantasia||c.nombre;
   // Siempre se reemplazan (vacíos si este cliente no tiene CUIT)
   ponerFacturacion(c.cuit||'', c.cuit?(c.nombre||''):'', c.cuit?c.iva:null);
