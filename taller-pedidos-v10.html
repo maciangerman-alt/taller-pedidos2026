@@ -211,6 +211,32 @@
   .items-total { font-size:13px; font-weight:700; color:var(--madera-dark); }
   .items-total.mal { color:#C0392B; }
   @media (max-width:480px){ .items-tabla .cod-col { display:none; } .items-tabla input.precio { width:72px; } }
+  /* 22/12: casillas y botones más grandes en el detalle del pedido */
+  .items-tabla { font-size:15px; }
+  .items-tabla th { font-size:12px; padding:9px 6px; }
+  .items-tabla td { padding:7px 6px; }
+  .items-tabla input { border:1.5px solid var(--borde); background:#fff; padding:10px 8px; font-size:15px; border-radius:9px; }
+  .items-tabla input:disabled { border-color:transparent; background:transparent; }
+  .items-tabla input.cant { width:54px; padding:10px 4px; font-weight:700; }
+  .items-tabla input.precio { width:104px; }
+  .items-tabla .quitar { font-size:21px; padding:8px; }
+  .stepper { display:inline-flex; align-items:center; gap:4px; }
+  .stepper button { width:38px; height:42px; border:none; border-radius:9px; background:#F3EEE7; color:var(--madera-dark); font-size:22px; font-weight:800; line-height:1; cursor:pointer; flex:none; }
+  .stepper button:active { background:var(--crema-dark); }
+  .items-tabla input[type=number]::-webkit-inner-spin-button, .items-tabla input[type=number]::-webkit-outer-spin-button,
+  #f-prod-cant::-webkit-inner-spin-button, #f-prod-cant::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+  .items-tabla input[type=number], #f-prod-cant { -moz-appearance:textfield; }
+  #f-prod-buscar, #f-prod-cant { font-size:16px; padding:12px 10px; }
+  #btn-item-libre { padding:12px 16px; font-size:15px; border-radius:10px; }
+  @media (max-width:480px){
+    .items-tabla input.precio { width:88px; } .stepper button { width:36px; height:42px; font-size:21px; } .items-tabla input.cant { width:48px; }
+    /* en el celular cada producto es una tarjeta: el nombre arriba a lo ancho, abajo cantidad, precio, subtotal y borrar */
+    .items-tabla thead { display:none; }
+    .items-tabla tr { display:grid; grid-template-columns:auto auto 1fr auto; gap:8px; align-items:center; padding:10px 6px; border-top:1px solid var(--crema-dark); }
+    .items-tabla td { border:none; padding:0; }
+    .items-tabla td:nth-child(2), .items-tabla td.items-vacio { grid-column:1/-1; font-weight:600; }
+    .items-tabla td.num:nth-child(5) { text-align:right; font-weight:700; }
+  }
   .form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
   .form-section { background:var(--crema); border-radius:12px; padding:14px; margin-bottom:14px; }
   .form-section-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:var(--madera); margin-bottom:12px; }
@@ -1594,11 +1620,15 @@
             <input class="form-input" id="f-prod-buscar" placeholder="🔎 Nombre o código, o escaneá con la pistola" oninput="buscarProducto()" onkeydown="enterProducto(event)" autocomplete="off">
             <div class="autocomplete-list" id="prod-list" style="display:none"></div>
           </div>
-          <input class="form-input" id="f-prod-cant" type="number" min="1" max="9999" inputmode="numeric" value="1" onkeydown="enterCantidad(event)" onblur="cantidadSana(this)" style="width:70px;flex:none;text-align:center" title="Cantidad a agregar">
+          <div class="stepper" style="flex:none">
+            <button type="button" onclick="pasoCantAgregar(-1)" title="Menos">−</button>
+            <input class="form-input" id="f-prod-cant" type="number" min="1" max="9999" inputmode="numeric" value="1" onkeydown="enterCantidad(event)" onblur="cantidadSana(this)" style="width:64px;flex:none;text-align:center;font-weight:700" title="Cantidad a agregar">
+            <button type="button" onclick="pasoCantAgregar(1)" title="Más">+</button>
+          </div>
         </div>
         <div class="items-wrap"><table class="items-tabla"><thead><tr><th class="cod-col">Código</th><th>Detalle</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Subtotal</th><th></th></tr></thead><tbody id="items-body"></tbody></table></div>
         <div class="items-pie">
-          <button type="button" class="btn-mini" id="btn-item-libre" onclick="agregarItemLibre()">➕ Ítem que no está en la lista</button>
+          <button type="button" class="btn-mini" id="btn-item-libre" onclick="agregarItemLibre()">➕ Producto que no está en la lista <span style="font-weight:400;font-size:12.5px">(queda guardado)</span></button>
           <span style="flex:1"></span>
           <span class="items-total" id="items-total"></span>
         </div>
@@ -3233,7 +3263,7 @@ window.facturarConArca = async function(){
     btn.textContent = soloPdf ? 'Generando PDF...' : 'Facturando... no cierres esta ventana';
     mostrarMsgArca('');
     try{
-      if(!soloPdf) await guardarCamposFacturacion();
+      if(!soloPdf){ await guardarCamposFacturacion(); aprenderProductosLibres(); }
       const letraElegida=document.getElementById('f-factura-letra').value||undefined;
       // totalEsperado: la Function no emite si el total guardado no es el que se confirmó (no se manda al solo generar el PDF)
       const args = { pedidoId: editandoId, letraElegida };
@@ -3243,6 +3273,8 @@ window.facturarConArca = async function(){
       const r = resultado.data;
       facturaOn=true; facturaEmitidaOn=true;
       document.getElementById('toggle-factura-emitida').classList.add('on');
+      // Facturado = cobrado (el servidor ya lo guarda así; acá se marca para que "Guardar" no lo pise)
+      if(!soloPdf) document.querySelectorAll('#f-estado-opts .estado-opt').forEach(el=>el.classList.toggle('selected',el.dataset.val==='cobrado'));
       actualizarPanelFacturacionArca({ ...p, factura:true, facturaEmitida:true, cae:r.cae, facturaPdfUrl:r.facturaPdfUrl, nroComprobante:r.nroComprobante, puntoVenta:r.puntoVenta, tipoComprobanteLetra:r.tipoComprobanteLetra, facturaAmbiente:r.facturaAmbiente, facturaImporte:r.importe ?? Number(document.getElementById('f-total').value) });
       let msg = soloPdf ? '✅ PDF generado.' : `✅ Factura ${r.tipoComprobanteLetra} emitida. CAE ${r.cae}`;
       if(r.recuperada) msg += '\nSe recuperó una factura que ARCA ya había emitido en un intento anterior (no se duplicó).';
@@ -3418,6 +3450,7 @@ async function _guardarPedido(opts){
       } else toast('✅ Pedido guardado');
     }
     aprenderClienteDePedido(data);
+    aprenderProductosLibres();
     if(!opts.mantenerAbierto) cerrarModal();
     return true;
   }catch(e){toast('❌ Error al guardar. Verificá conexión.');console.error(e); return false;}
@@ -3583,7 +3616,7 @@ function renderItems(){
       return `<tr>
         <td class="cod cod-col">${escH(it.codigo||'')}</td>
         <td>${it.pid&&!ro?`<span>${escH(it.descripcion)}</span>`:`<input ${dis} value="${escH(it.descripcion)}" placeholder="Detalle del ítem" oninput="cambiarItem(${i},'descripcion',this.value)">`}</td>
-        <td class="num"><input class="cant" ${dis} type="number" min="1" inputmode="numeric" value="${Number(it.cantidad)||1}" oninput="cambiarItem(${i},'cantidad',this.value)"></td>
+        <td class="num">${ro?`<input class="cant" disabled value="${Number(it.cantidad)||1}">`:`<div class="stepper"><button type="button" onclick="pasoCant(${i},-1)" title="Menos">−</button><input class="cant" id="item-cant-${i}" type="number" min="1" inputmode="numeric" value="${Number(it.cantidad)||1}" oninput="cambiarItem(${i},'cantidad',this.value)"><button type="button" onclick="pasoCant(${i},1)" title="Más">+</button></div>`}</td>
         <td class="num"><input class="precio" ${dis} type="number" min="0" step="0.01" inputmode="decimal" value="${Number(it.precioUnitario)||0}" oninput="cambiarItem(${i},'precioUnitario',this.value)"></td>
         <td class="num" id="item-sub-${i}">$${fmt(sub)}</td>
         <td>${ro?'':`<button type="button" class="quitar" title="Quitar" onclick="quitarItem(${i})">🗑</button>`}</td>
@@ -3616,6 +3649,16 @@ window.cambiarItem=function(i,campo,valor){
   const sub=document.getElementById('item-sub-'+i);
   if(sub) sub.textContent='$'+fmt(_redondear((Number(it.cantidad)||0)*(Number(it.precioUnitario)||0)));
   if(campo!=='descripcion') actualizarTotalDesdeItems();
+};
+window.pasoCant=function(i,d){
+  const it=_items[i]; if(!it||_itemsBloqueados) return;
+  const n=Math.min(9999,Math.max(1,(Number(it.cantidad)||0)+d));
+  const el=document.getElementById('item-cant-'+i); if(el) el.value=n;
+  cambiarItem(i,'cantidad',n);
+};
+window.pasoCantAgregar=function(d){
+  const el=document.getElementById('f-prod-cant');
+  el.value=Math.min(9999,Math.max(1,(parseInt(el.value,10)||1)+d));
 };
 window.quitarItem=function(i){ if(_itemsBloqueados) return; _items.splice(i,1); renderItems(); actualizarTotalDesdeItems(); if(!_items.length) pintarTotalItems(); };
 window.agregarItemLibre=function(){
@@ -3683,6 +3726,25 @@ if(typeof Maestros!=='undefined' && Maestros.escucharPistola) Maestros.escucharP
 
 // Si el pedido se guardó con un CUIT válido, ese cliente queda en la base
 // para la próxima (no pisa datos cargados a mano).
+// Los productos cargados a mano ("no está en la lista") quedan guardados en la base de Productos
+async function aprenderProductosLibres(){
+  if(typeof Maestros==='undefined' || !Maestros.guardarUno) return;
+  const libres=_items.filter(it=>!it.pid && String(it.descripcion||'').trim().length>=3);
+  let nuevos=0;
+  for(const it of libres){
+    const nombre=String(it.descripcion).trim();
+    const ya=_productosBase.find(p=>Maestros.sinAcentos(p.nombre)===Maestros.sinAcentos(nombre));
+    if(ya){ it.pid=ya.id; continue; }
+    try{
+      const prod=Maestros.normalizarProducto({nombre, precio:Number(it.precioUnitario)>0?Number(it.precioUnitario):null, origen:'pedido'});
+      const g=await Maestros.guardarUno('productos', prod);
+      const final=(g&&g.id)?g:prod;
+      _productosBase.push(final); it.pid=final.id; nuevos++;
+    }catch(e){ console.warn('No se pudo guardar el producto nuevo', nombre, e); }
+  }
+  if(nuevos) toast(`📦 ${nuevos===1?'Producto nuevo guardado':nuevos+' productos nuevos guardados'} en la base`);
+}
+
 function aprenderClienteDePedido(d){
   try{
     if(typeof Maestros==='undefined' || !d || !d.cuit || !Maestros.cuitValido(d.cuit)) return;
